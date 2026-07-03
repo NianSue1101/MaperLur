@@ -1842,6 +1842,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "maperlur-service"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "maperlur-core",
+ "serde_json",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

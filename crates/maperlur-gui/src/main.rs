@@ -11,9 +11,10 @@ use eframe::egui::{self, Color32, RichText, ScrollArea, Stroke};
 use maperlur_core::{
     DesktopLaunchRequest, DeviceInfo, DeviceKind, DeviceSnapshot, DisplayBounds, ProjectConfig,
     RawInputEvent, RawInputEventKind, RawInputMonitorOptions, SeatActivityTracker, SeatConfig,
-    SeatInputStats, SeatReadinessIssue, VirtualPointerMap, default_config_path,
-    evaluate_project_readiness, launch_on_desktop, load_project_config, quick_setup_seat,
-    ready_host_launch_candidates, run_gpu_probe, save_project_config, spawn_raw_input_listener,
+    SeatInputStats, SeatReadinessIssue, VirtualPointerMap, build_isolation_plan,
+    build_runtime_plan, default_config_path, evaluate_project_readiness, launch_on_desktop,
+    load_project_config, quick_setup_seat, ready_host_launch_candidates, run_gpu_probe,
+    save_project_config, spawn_raw_input_listener,
 };
 
 fn main() -> eframe::Result {
@@ -411,6 +412,56 @@ impl MaperLurApp {
             };
             let _ = sender.send(message);
         });
+    }
+
+    fn show_runtime_plan(&mut self) {
+        let plan = build_runtime_plan(&self.config, &self.snapshot);
+        let mut report = format!(
+            "{}\nReady seats: {}/{}\n\nComponents:\n",
+            plan.phase,
+            plan.ready_seat_count(),
+            plan.seats.len()
+        );
+        for component in &plan.components {
+            report.push_str(&format!(
+                "- {} [{}]\n  {}\n",
+                component.name,
+                component.status.label(),
+                component.detail
+            ));
+        }
+        report.push_str("\nSeats:\n");
+        for seat in &plan.seats {
+            report.push_str(&format!(
+                "- {} ({}) enabled={} ready={} launchable={}\n",
+                seat.seat_name, seat.seat_id, seat.enabled, seat.ready, seat.launchable
+            ));
+            for issue in &seat.issues {
+                report.push_str(&format!("  - {issue}\n"));
+            }
+        }
+        self.diagnostics_report = report;
+        self.diagnostics_status = "Runtime plan generated".to_string();
+    }
+
+    fn show_isolation_plan(&mut self) {
+        let plan = build_isolation_plan(&self.config, &self.snapshot);
+        let mut report = format!(
+            "{}\nReady seats for experiments: {}\n\n",
+            plan.phase, plan.ready_seats
+        );
+        for track in &plan.tracks {
+            report.push_str(&format!(
+                "- {} [{}]\n  support: {}\n  next: {}\n  risk: {}\n",
+                track.track.label(),
+                track.status.label(),
+                track.current_support,
+                track.next_step,
+                track.risk
+            ));
+        }
+        self.diagnostics_report = report;
+        self.diagnostics_status = "Isolation plan generated".to_string();
     }
 
     fn ensure_virtual_pointers(&mut self) {
@@ -893,6 +944,12 @@ impl MaperLurApp {
             ui.label(format!("Audio: {}", self.snapshot.audio_devices.len()));
             ui.separator();
             ui.label(format!("Seats: {}", self.config.seats.len()));
+            if ui.button("Runtime plan").clicked() {
+                self.show_runtime_plan();
+            }
+            if ui.button("Isolation plan").clicked() {
+                self.show_isolation_plan();
+            }
             if ui.button("Desktop probe").clicked() {
                 self.run_desktop_probe();
             }

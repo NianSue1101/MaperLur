@@ -27,12 +27,12 @@ This milestone deliberately does not claim true multiseat isolation. It creates 
 
 ```text
 crates/
-  maperlur-agent/     command-line agent; future Windows service host
-  maperlur-core/      shared models, device scanning, config schema
+  maperlur-agent/     command-line agent and diagnostics entrypoint
+  maperlur-core/      shared models, device scanning, config schema, runtime/isolation plans
   maperlur-gui/       native egui seat manager
   maperlur-seat-host/ independent per-seat host window prototype
+  maperlur-service/   Phase 2 service-shaped process skeleton
 future/
-  service/            elevated Windows service
   input-filter/       HID filter/virtual input driver experiments
   seat-host/          per-seat shell/session process
   gpu-lab/            GPU-P, capture, encoder, and VM experiments
@@ -114,18 +114,31 @@ Important limitation: a created Win32 desktop is not automatically a visible loc
 
 ### Phase 2: Seat Runtime Service
 
-- Windows service runs elevated.
-- GUI becomes an admin client.
-- Service owns config, hotplug, logs, and launch lifecycle.
-- Investigate per-seat desktop creation and process launch.
+Status: prototype skeleton added.
+
+- `maperlur-core::runtime` builds a service/runtime plan from the current config and device snapshot.
+- `maperlur-service run-once` performs one service-shaped cycle: load config, scan devices, evaluate readiness, and print runtime/isolation plans.
+- `maperlur-service watch` repeats the planning cycle for development diagnostics.
+- `maperlur-service export-plan` writes the runtime/isolation report as JSON for logs, bug reports, or future GUI/service IPC.
+- `maperlur-service launch-hosts` dry-runs or launches one seat-host process for every currently ready seat.
+- `maperlur-agent runtime-plan` and the GUI Diagnostics `Runtime plan` button expose the same model.
+- Later: Windows service runs elevated.
+- Later: GUI becomes an admin client over local IPC instead of editing config directly.
+- Later: Service owns config, hotplug, logs, and launch lifecycle.
+- Later: Investigate per-seat desktop creation and process launch under service supervision.
 
 ### Phase 3: Isolation Experiments
 
-Parallel tracks:
+Status: experiment planner added.
 
+Parallel tracks are represented in `maperlur-core::isolation` and exposed by `maperlur-agent isolation-plan`, `maperlur-service plan`, and the GUI Diagnostics `Isolation plan` button. `maperlur-agent experiment-log` creates JSON experiment records for manual test evidence:
+
+- User-mode input router: build on Raw Input seat labels and virtual pointers.
+- Win32 desktop boundary: use `desktop-probe` and seat-host desktop launch to study process/window/focus boundaries.
 - Native local track: HID filter driver plus virtual input per seat.
 - RDS/session track: launch separate Windows sessions where licensing and policy allow.
 - VM/streaming track: Hyper-V/GPU-P, Sunshine/Moonlight-like streaming, or Looking Glass-like low-latency frame transport.
+- GPU partitioning track: keep expanding read-only GPU-P feasibility diagnostics before any admin-only system changes.
 
 ### Phase 4: Game-Ready Path
 

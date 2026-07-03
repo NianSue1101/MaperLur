@@ -7,11 +7,42 @@ based on [Keep a Changelog](https://keepachangelog.com/).
 
 This update extends the seat manager so each seat can own an audio device,
 gives the admin a per-seat enable/disable switch, makes the GUI react to
-device hotplug, and adds per-seat input activity statistics. It is still
-user-mode configuration and discovery only; it does not yet isolate input,
-displays, or audio at the OS level.
+device hotplug, and adds per-seat input activity statistics. It also starts
+Phase 2 and Phase 3 as explicit implementation tracks by adding a service-shaped
+runtime skeleton, runtime planning model, and isolation experiment planning
+model. It is still user-mode configuration and discovery only; it does not yet
+isolate input, displays, or audio at the OS level.
 
 ### Added
+
+- **Roadmap.** New `ROADMAP.md` documents Phase 0 through Phase 4, including
+  implemented work, next steps, and hard limitations for service, isolation,
+  and game-ready tracks.
+- **Phase 2 runtime planning model.** New `maperlur-core::runtime` module with
+  `RuntimePlan`, `RuntimeComponent`, `RuntimeComponentStatus`, and
+  `SeatRuntimePlan`. It evaluates service/runtime components, per-seat
+  readiness, launchability, and blocked/planned/prototype status.
+- **Phase 2 service skeleton.** New `maperlur-service` crate with `run-once`,
+  `watch`, and `plan` commands. It loads the config, scans devices, evaluates
+  readiness, and prints runtime/isolation plans. This is not a Windows
+  SCM-registered service yet.
+- **Phase 3 isolation planning model.** New `maperlur-core::isolation` module
+  with `IsolationPlan`, `IsolationTrack`, `IsolationTrackStatus`, and
+  `IsolationTrackReport`. It tracks user-mode input, Win32 desktops, native HID
+  filter, RDS/session, VM/streaming, and GPU partitioning experiment paths.
+- **Plan diagnostics.** `maperlur-agent runtime-plan` and
+  `maperlur-agent isolation-plan` print the Phase 2/3 plans from the CLI. The
+  GUI Diagnostics panel now has `Runtime plan` and `Isolation plan` buttons.
+- **Isolation experiment logs.** New serializable `IsolationExperimentLog`,
+  `IsolationObservation`, `IsolationObservationKind`, and
+  `IsolationObservationOutcome` types provide a common format for recording
+  Phase 3 input, focus, window, clipboard, audio, process, performance, and
+  compatibility observations. `docs/isolation-experiments.md` documents the
+  manual test matrix. `maperlur-agent experiment-log` can create, append,
+  conclude, and inspect these logs.
+- **Service report and launch commands.** `maperlur-service export-plan` writes
+  runtime/isolation reports as JSON, and `maperlur-service launch-hosts` can
+  dry-run or launch one `maperlur-seat-host` window for every ready seat.
 
 - **Audio device enumeration.** A new `scan_audio_devices()` path in
   `maperlur-core::windows` uses the legacy `waveOut` API

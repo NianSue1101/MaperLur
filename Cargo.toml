@@ -4,6 +4,7 @@ members = [
     "crates/maperlur-core",
     "crates/maperlur-gui",
     "crates/maperlur-seat-host",
+    "crates/maperlur-service",
 ]
 resolver = "3"
 
