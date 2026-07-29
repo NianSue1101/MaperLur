@@ -40,11 +40,31 @@ fn missing_assignments_are_reported() {
     let report = evaluate_project_readiness(&config, &snapshot);
 
     assert!(!report.seats[0].ready);
-    assert!(report.seats[0].issues.contains(&SeatReadinessIssue::NoKeyboard));
-    assert!(report.seats[0].issues.contains(&SeatReadinessIssue::NoMouse));
-    assert!(report.seats[0].issues.contains(&SeatReadinessIssue::NoDisplay));
-    assert!(report.seats[0].issues.contains(&SeatReadinessIssue::NoAudio));
-    assert!(report.seats[0].issues.contains(&SeatReadinessIssue::NoLaunchCommand));
+    assert!(
+        report.seats[0]
+            .issues
+            .contains(&SeatReadinessIssue::NoKeyboard)
+    );
+    assert!(
+        report.seats[0]
+            .issues
+            .contains(&SeatReadinessIssue::NoMouse)
+    );
+    assert!(
+        report.seats[0]
+            .issues
+            .contains(&SeatReadinessIssue::NoDisplay)
+    );
+    assert!(
+        report.seats[0]
+            .issues
+            .contains(&SeatReadinessIssue::NoAudio)
+    );
+    assert!(
+        report.seats[0]
+            .issues
+            .contains(&SeatReadinessIssue::NoLaunchCommand)
+    );
 }
 
 #[test]
@@ -64,7 +84,11 @@ fn disabled_seat_is_not_ready() {
     let report = evaluate_project_readiness(&config, &snapshot);
 
     assert!(!report.seats[0].ready);
-    assert!(report.seats[0].issues.contains(&SeatReadinessIssue::SeatDisabled));
+    assert!(
+        report.seats[0]
+            .issues
+            .contains(&SeatReadinessIssue::SeatDisabled)
+    );
 }
 
 fn device(id: &str, kind: DeviceKind) -> DeviceInfo {

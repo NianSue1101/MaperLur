@@ -5,9 +5,7 @@ use windows_sys::{
     Win32::{
         Foundation::{LPARAM, RECT},
         Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW},
-        Media::Audio::{
-            WAVEOUTCAPSW, waveOutGetDevCapsW, waveOutGetNumDevs,
-        },
+        Media::Audio::{WAVEOUTCAPSW, waveOutGetDevCapsW, waveOutGetNumDevs},
         UI::{
             Input::{
                 GetRawInputDeviceInfoW, GetRawInputDeviceList, RAWINPUTDEVICELIST, RIDI_DEVICENAME,
@@ -216,11 +214,7 @@ fn scan_audio_devices() -> Vec<DeviceInfo> {
     for index in 0..count {
         let mut caps: WAVEOUTCAPSW = unsafe { std::mem::zeroed() };
         let result = unsafe {
-            waveOutGetDevCapsW(
-                index as usize,
-                &mut caps,
-                size_of::<WAVEOUTCAPSW>() as u32,
-            )
+            waveOutGetDevCapsW(index as usize, &mut caps, size_of::<WAVEOUTCAPSW>() as u32)
         };
         if result != 0 {
             continue;
@@ -228,7 +222,8 @@ fn scan_audio_devices() -> Vec<DeviceInfo> {
 
         // WAVEOUTCAPSW is repr(packed), so the szPname field cannot be referenced
         // directly. Copy it into an aligned local first.
-        let pname: [u16; 32] = unsafe { std::ptr::read_unaligned(std::ptr::addr_of!(caps.szPname)) };
+        let pname: [u16; 32] =
+            unsafe { std::ptr::read_unaligned(std::ptr::addr_of!(caps.szPname)) };
         let name_end = pname.iter().position(|ch| *ch == 0).unwrap_or(pname.len());
         let name = String::from_utf16_lossy(&pname[..name_end]);
         let trimmed = name.trim();
@@ -250,4 +245,3 @@ fn scan_audio_devices() -> Vec<DeviceInfo> {
 
     devices
 }
-

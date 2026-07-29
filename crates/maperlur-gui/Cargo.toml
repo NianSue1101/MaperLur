@@ -11,3 +11,4 @@ anyhow.workspace = true
 eframe.workspace = true
 egui.workspace = true
 maperlur-core = { path = "../maperlur-core" }
+serde_json.workspace = true

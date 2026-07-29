@@ -5,3 +5,6 @@
 *.exe
 .vscode/
 .idea/
+drivers/maperlur-workplace/packages/
+drivers/maperlur-workplace/out/
+drivers/maperlur-workplace/obj/

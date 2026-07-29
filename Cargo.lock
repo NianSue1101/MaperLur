@@ -1806,6 +1806,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "maperlur-core",
+ "serde_json",
  "windows-sys 0.61.2",
 ]
 
@@ -1829,6 +1830,7 @@ dependencies = [
  "eframe",
  "egui",
  "maperlur-core",
+ "serde_json",
 ]
 
 [[package]]
@@ -1848,6 +1850,7 @@ dependencies = [
  "anyhow",
  "maperlur-core",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

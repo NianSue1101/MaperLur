@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{DeviceSnapshot, ProjectConfig, evaluate_project_readiness, ready_host_launch_candidates};
+use crate::{
+    DeviceSnapshot, ProjectConfig, evaluate_project_readiness, ready_host_launch_candidates,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimePlan {

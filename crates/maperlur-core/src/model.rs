@@ -53,6 +53,8 @@ pub struct SeatConfig {
     #[serde(default)]
     pub audio_device_id: Option<String>,
     #[serde(default)]
+    pub windows_user: Option<String>,
+    #[serde(default)]
     pub launch_command: Option<String>,
     #[serde(default = "default_seat_enabled")]
     pub enabled: bool,
@@ -74,6 +76,7 @@ impl SeatConfig {
             input_device_ids: Vec::new(),
             display_id: None,
             audio_device_id: None,
+            windows_user: None,
             launch_command: None,
             enabled: true,
         }

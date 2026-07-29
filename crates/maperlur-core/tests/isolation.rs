@@ -85,10 +85,7 @@ fn isolation_enums_parse_common_aliases() {
     );
 }
 
-fn status_for(
-    plan: &maperlur_core::IsolationPlan,
-    track: IsolationTrack,
-) -> IsolationTrackStatus {
+fn status_for(plan: &maperlur_core::IsolationPlan, track: IsolationTrack) -> IsolationTrackStatus {
     plan.tracks
         .iter()
         .find(|report| report.track == track)

@@ -21,10 +21,11 @@ fn runtime_plan_marks_ready_seat_launchable() {
     assert_eq!(plan.ready_seat_count(), 1);
     assert!(plan.prototype_ready());
     assert!(plan.seats[0].launchable);
-    assert!(plan
-        .components
-        .iter()
-        .any(|component| component.status == RuntimeComponentStatus::Prototype));
+    assert!(
+        plan.components
+            .iter()
+            .any(|component| component.status == RuntimeComponentStatus::Prototype)
+    );
 }
 
 #[test]
@@ -45,7 +46,12 @@ fn runtime_plan_reports_disabled_seat_as_not_launchable() {
     assert_eq!(plan.ready_seat_count(), 0);
     assert!(!plan.seats[0].enabled);
     assert!(!plan.seats[0].launchable);
-    assert!(plan.seats[0].issues.iter().any(|issue| issue == "Seat is disabled"));
+    assert!(
+        plan.seats[0]
+            .issues
+            .iter()
+            .any(|issue| issue == "Seat is disabled")
+    );
 }
 
 fn complete_snapshot() -> DeviceSnapshot {

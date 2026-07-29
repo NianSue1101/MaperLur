@@ -9,6 +9,7 @@ authors.workspace = true
 [dependencies]
 anyhow.workspace = true
 maperlur-core = { path = "../maperlur-core" }
+serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
@@ -18,4 +19,3 @@ windows-sys = { workspace = true, features = [
     "Win32_UI_Input",
     "Win32_UI_WindowsAndMessaging",
 ] }
-

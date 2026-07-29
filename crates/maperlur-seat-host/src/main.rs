@@ -11,9 +11,13 @@ use eframe::egui::{self, Color32, RichText, Stroke};
 use maperlur_core::{
     DesktopLaunchRequest, DisplayBounds, ProjectConfig, RawInputEvent, RawInputMonitorOptions,
     SeatActivityTracker, SeatConfig, SeatInputStats, SeatProcess, SeatProcessLaunchRequest,
-    VirtualPointerMap, default_config_path, launch_on_desktop, launch_seat_process,
-    load_project_config, spawn_raw_input_listener,
+    VirtualPointerMap, current_process_session_id, default_config_path, launch_on_desktop,
+    launch_seat_process, load_project_config, run_seat_input_pipe_server, seat_input_pipe_name,
+    spawn_raw_input_listener,
 };
+
+mod gui_fonts;
+use gui_fonts::install_chinese_fonts;
 
 fn main() -> anyhow::Result<()> {
     let options = HostOptions::parse(&std::env::args().skip(1).collect::<Vec<_>>())?;
@@ -23,10 +27,15 @@ fn main() -> anyhow::Result<()> {
     config.ensure_non_empty();
 
     let seat_index = choose_seat(&config, options.seat.as_deref())?;
+    let process_session_id = current_process_session_id()?;
+    let input_pipe_name = options.input_pipe.clone().unwrap_or(seat_input_pipe_name(
+        &config.seats[seat_index].id,
+        process_session_id,
+    )?);
     let display_bounds = options
         .display_bounds
         .or_else(|| assigned_display_bounds(&config, seat_index).ok().flatten());
-    let title = format!("MaperLur Seat Host - {}", config.seats[seat_index].name);
+    let title = format!("MaperLur 座位窗口 - {}", config.seats[seat_index].name);
     let native_options = eframe::NativeOptions {
         viewport: seat_viewport(&title, display_bounds),
         ..Default::default()
@@ -36,12 +45,14 @@ fn main() -> anyhow::Result<()> {
         &title,
         native_options,
         Box::new(move |cc| {
+            install_chinese_fonts(&cc.egui_ctx);
             Ok(Box::new(SeatHostApp::new(
                 cc,
                 config,
                 seat_index,
                 launch_override,
                 display_bounds,
+                input_pipe_name,
             )))
         }),
     )?;
@@ -55,6 +66,7 @@ struct HostOptions {
     config_path: Option<PathBuf>,
     launch_command: Option<String>,
     display_bounds: Option<DisplayBounds>,
+    input_pipe: Option<String>,
 }
 
 impl HostOptions {
@@ -92,9 +104,19 @@ impl HostOptions {
                     };
                     options.display_bounds = Some(parse_display_bounds(value)?);
                 }
+                "--input-pipe" => {
+                    index += 1;
+                    let Some(value) = args.get(index) else {
+                        bail!("--input-pipe needs a MaperLur named pipe path");
+                    };
+                    if !value.starts_with(maperlur_core::SEAT_INPUT_PIPE_PREFIX) {
+                        bail!("--input-pipe must use the MaperLur seat input pipe prefix");
+                    }
+                    options.input_pipe = Some(value.clone());
+                }
                 "--help" | "-h" => {
                     println!(
-                        "MaperLur seat host\n\nUsage:\n  maperlur-seat-host [--seat seat-1] [--config PATH] [--launch COMMAND] [--display-bounds X,Y,W,H]"
+                        "MaperLur seat host\n\nUsage:\n  maperlur-seat-host [--seat seat-1] [--config PATH] [--launch COMMAND] [--display-bounds X,Y,W,H] [--input-pipe PIPE]"
                     );
                     std::process::exit(0);
                 }
@@ -192,6 +214,9 @@ struct SeatHostApp {
     pointers: VirtualPointerMap,
     activity: SeatActivityTracker,
     recent_events: VecDeque<String>,
+    routed_input_pipe: String,
+    routed_input_listener: Option<JoinHandle<anyhow::Result<()>>>,
+    routed_input_status: String,
 }
 
 impl SeatHostApp {
@@ -201,6 +226,7 @@ impl SeatHostApp {
         seat_index: usize,
         launch_override: Option<String>,
         display_bounds: Option<DisplayBounds>,
+        input_pipe_name: String,
     ) -> Self {
         let (sender, input_receiver) = mpsc::channel();
         let input_listener = spawn_raw_input_listener(sender, RawInputMonitorOptions::default());
@@ -208,6 +234,12 @@ impl SeatHostApp {
         pointers.sync_seats(&config);
         let mut activity = SeatActivityTracker::default();
         activity.sync_seats(&config);
+        let server_pipe = input_pipe_name.clone();
+        let routed_input_listener = Some(std::thread::spawn(move || {
+            // Only a session-0 broker is accepted. This keeps ordinary local
+            // processes from injecting into another user's seat-host pipe.
+            run_seat_input_pipe_server(&server_pipe, Some(0))
+        }));
 
         Self {
             config,
@@ -215,13 +247,16 @@ impl SeatHostApp {
             launch_override,
             display_bounds,
             child_process: None,
-            app_status: "No app running".to_string(),
+            app_status: "没有正在运行的应用".to_string(),
             input_receiver,
             input_listener: Some(input_listener),
-            input_status: "Input monitor running".to_string(),
+            input_status: "输入监听运行中".to_string(),
             pointers,
             activity,
             recent_events: VecDeque::with_capacity(32),
+            routed_input_pipe: input_pipe_name,
+            routed_input_listener,
+            routed_input_status: "等待 session-0 输入 broker".to_string(),
         }
     }
 
@@ -240,12 +275,12 @@ impl SeatHostApp {
     fn launch_app(&mut self) {
         self.refresh_child_status();
         if self.child_process.is_some() {
-            self.app_status = "App is already running".to_string();
+            self.app_status = "应用已经在运行".to_string();
             return;
         }
 
         let Some(command_line) = self.launch_command().map(str::to_string) else {
-            self.app_status = "No launch command configured".to_string();
+            self.app_status = "尚未配置启动命令".to_string();
             return;
         };
 
@@ -260,17 +295,17 @@ impl SeatHostApp {
             Ok(child) => {
                 let process_id = child.process_id();
                 self.child_process = Some(child);
-                self.app_status = format!("Running pid {process_id}");
+                self.app_status = format!("运行中，进程 {process_id}");
             }
             Err(error) => {
-                self.app_status = format!("Launch failed: {error}");
+                self.app_status = format!("启动失败：{error}");
             }
         }
     }
 
     fn launch_desktop_app(&mut self) {
         let Some(command_line) = self.launch_command() else {
-            self.app_status = "No launch command configured".to_string();
+            self.app_status = "尚未配置启动命令".to_string();
             return;
         };
 
@@ -282,28 +317,28 @@ impl SeatHostApp {
         match launch_on_desktop(&request) {
             Ok(result) => {
                 self.app_status = format!(
-                    "Launched pid {} on hidden desktop {}",
-                    result.process_id, result.desktop_name
+                    "已在隐藏桌面 {} 启动进程 {}",
+                    result.desktop_name, result.process_id
                 );
             }
             Err(error) => {
-                self.app_status = format!("Desktop launch failed: {error:#}");
+                self.app_status = format!("桌面启动失败：{error:#}");
             }
         }
     }
 
     fn stop_app(&mut self) {
         let Some(mut child) = self.child_process.take() else {
-            self.app_status = "No app running".to_string();
+            self.app_status = "没有正在运行的应用".to_string();
             return;
         };
 
         match child.terminate_and_wait() {
             Ok(code) => {
-                self.app_status = format!("Stopped app with exit code {code:?}");
+                self.app_status = format!("应用已停止，退出码 {code:?}");
             }
             Err(error) => {
-                self.app_status = format!("Stop failed: {error}");
+                self.app_status = format!("停止失败：{error}");
             }
         }
     }
@@ -315,12 +350,12 @@ impl SeatHostApp {
 
         match child.try_exit_code() {
             Ok(Some(code)) => {
-                self.app_status = format!("App exited with code {code}");
+                self.app_status = format!("应用已退出，退出码 {code}");
                 self.child_process = None;
             }
             Ok(None) => {}
             Err(error) => {
-                self.app_status = format!("App status failed: {error}");
+                self.app_status = format!("读取应用状态失败：{error}");
                 self.child_process = None;
             }
         }
@@ -350,11 +385,24 @@ impl SeatHostApp {
         {
             if let Some(listener) = self.input_listener.take() {
                 self.input_status = match listener.join() {
-                    Ok(Ok(())) => "Input monitor stopped".to_string(),
-                    Ok(Err(error)) => format!("Input monitor failed: {error}"),
-                    Err(_) => "Input monitor panicked".to_string(),
+                    Ok(Ok(())) => "输入监听已停止".to_string(),
+                    Ok(Err(error)) => format!("输入监听失败：{error}"),
+                    Err(_) => "输入监听线程异常".to_string(),
                 };
             }
+        }
+
+        if self
+            .routed_input_listener
+            .as_ref()
+            .is_some_and(|listener| listener.is_finished())
+            && let Some(listener) = self.routed_input_listener.take()
+        {
+            self.routed_input_status = match listener.join() {
+                Ok(Ok(())) => "会话输入管道已停止".to_string(),
+                Ok(Err(error)) => format!("会话输入管道失败：{error}"),
+                Err(_) => "会话输入管道线程异常".to_string(),
+            };
         }
     }
 }
@@ -374,6 +422,14 @@ impl eframe::App for SeatHostApp {
                 ui.label(RichText::new(&seat_id).color(Color32::from_gray(110)));
                 ui.separator();
                 ui.label(RichText::new(&self.input_status).color(Color32::from_gray(110)));
+                ui.separator();
+                ui.label(
+                    RichText::new(format!(
+                        "{} · {}",
+                        self.routed_input_status, self.routed_input_pipe
+                    ))
+                    .color(Color32::from_gray(110)),
+                );
                 if let Some(bounds) = self.display_bounds {
                     ui.separator();
                     ui.label(
@@ -382,19 +438,19 @@ impl eframe::App for SeatHostApp {
                 }
             });
             ui.horizontal(|ui| {
-                ui.label("Launch");
+                ui.label("启动命令");
                 ui.label(
-                    RichText::new(self.launch_command().unwrap_or("<not configured>"))
+                    RichText::new(self.launch_command().unwrap_or("<未配置>"))
                         .monospace()
                         .color(Color32::from_gray(90)),
                 );
-                if ui.button("Start app").clicked() {
+                if ui.button("启动应用").clicked() {
                     self.launch_app();
                 }
-                if ui.button("Start on desktop").clicked() {
+                if ui.button("启动到独立桌面").clicked() {
                     self.launch_desktop_app();
                 }
-                if ui.button("Stop app").clicked() {
+                if ui.button("停止应用").clicked() {
                     self.stop_app();
                 }
                 ui.label(RichText::new(&self.app_status).color(Color32::from_gray(110)));
@@ -416,7 +472,7 @@ impl eframe::App for SeatHostApp {
             painter.text(
                 rect.left_top() + egui::vec2(18.0, 16.0),
                 egui::Align2::LEFT_TOP,
-                format!("{input_device_count} assigned input devices"),
+                format!("已分配 {input_device_count} 个输入设备"),
                 egui::FontId::proportional(14.0),
                 Color32::from_rgb(102, 112, 133),
             );
@@ -425,12 +481,12 @@ impl eframe::App for SeatHostApp {
             let stats_active = stats.is_active_within(Duration::from_secs(2));
             let stats_label = if stats_active {
                 format!(
-                    "Active · {} keyboard / {} mouse events",
+                    "活跃：键盘 {} 次 / 鼠标 {} 次",
                     stats.keyboard_events, stats.mouse_events
                 )
             } else {
                 format!(
-                    "{} keyboard / {} mouse events",
+                    "键盘 {} 次 / 鼠标 {} 次",
                     stats.keyboard_events, stats.mouse_events
                 )
             };
@@ -459,7 +515,7 @@ impl eframe::App for SeatHostApp {
 
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Recent").strong());
+                ui.label(RichText::new("最近事件").strong());
                 for event in self.recent_events.iter().take(3) {
                     ui.label(event);
                 }
@@ -487,7 +543,7 @@ fn parse_color(value: &str) -> Color32 {
 
 fn display_bounds_label(bounds: DisplayBounds) -> String {
     format!(
-        "display {}x{} at {},{}",
+        "显示器 {}x{} 位置 {},{}",
         bounds.width, bounds.height, bounds.x, bounds.y
     )
 }

@@ -329,9 +329,9 @@ pub fn build_isolation_plan(config: &ProjectConfig, snapshot: &DeviceSnapshot) -
             IsolationTrackReport {
                 track: IsolationTrack::NativeHidFilter,
                 status: IsolationTrackStatus::RequiresDriver,
-                current_support: "No driver project exists yet; the current code can provide device IDs, assignments, and test expectations.".to_string(),
-                next_step: "Create a separate signed-driver research branch or fixture crate, starting with a no-op filter design document and test matrix.".to_string(),
-                risk: "Kernel input filtering requires WDK work, signing, upgrade strategy, and careful failure handling.".to_string(),
+                current_support: "input-filter-plan now compiles seat keyboard/mouse/HID assignments into a future driver-facing policy and probes for reusable backends such as HidHide or Interception.".to_string(),
+                next_step: "Prototype the policy against a reusable backend such as HidHide, then decide whether a custom signed KMDF HID filter is required.".to_string(),
+                risk: "Kernel input filtering requires WDK work, signing, explicit administrator install/uninstall, upgrade strategy, and careful failure handling.".to_string(),
             },
             IsolationTrackReport {
                 track: IsolationTrack::RdsSession,
